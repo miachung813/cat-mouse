@@ -12,11 +12,12 @@
 <link rel="manifest" href="manifest.json">
 <title>貓咪抓老鼠投影</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none;
-    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 1;
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #panel {
-    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 10;
+    -webkit-overflow-scrolling: touch;
     background: #111; color: #ddd; border: 1px solid #333; border-radius: 12px;
     padding: 18px 20px; width: min(340px, 88vw); max-height: 90vh; overflow-y: auto;
     font: 16px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
@@ -29,7 +30,10 @@
   #panel button {
     width: 100%; margin-top: 12px; padding: 12px; font-size: 16px;
     background: #1fd9a8; color: #000; border: 0; border-radius: 8px; font-weight: 600;
+    -webkit-appearance: none; cursor: pointer; touch-action: manipulation;
   }
+  #err { color: #ff7a7a !important; white-space: pre-wrap; word-break: break-all; }
+  #ver { color: #444 !important; }
   #panel p { font-size: 13px; color: #888; margin: 10px 0 0; }
   #ios { color: #c9b98a !important; }
 </style>
@@ -46,9 +50,16 @@
   <label><span>吱吱聲</span><input id="sound" type="checkbox"></label>
   <button id="start">開始</button>
   <p>手機轉橫放再按開始。投影時把房間燈調暗。<br>點兩下畫面可回到設定。<br>iPhone 請到「設定」→「螢幕顯示與亮度」→「自動鎖定」改成「永不」，免得畫面暗掉。</p>
+  <p id="err" hidden></p>
   <p id="ios" hidden>iPhone 要全螢幕：用 Safari 按「分享」→「加入主畫面」，之後從主畫面的圖示打開。</p>
+  <p id="ver">版本 2026-11-28c</p>
 </div>
-
+<script>
+window.onerror = function (msg, src, line, col) {
+  var e = document.getElementById('err');
+  if (e) { e.hidden = false; e.textContent = '程式錯誤：' + msg + '（第 ' + line + ' 行）'; }
+};
+</script>
 <script>
 {
 const cv = document.getElementById('c');
@@ -373,7 +384,12 @@ async function keepAwake() {
   try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') keepAwake(); });
-document.getElementById('start').addEventListener('click', async () => {
+let starting = false;
+async function startGame(ev) {
+  if (ev && ev.type === 'touchend') ev.preventDefault();
+  if (starting || running) return;
+  starting = true;
+  setTimeout(() => { starting = false; }, 600);
   KEYS.forEach(k => cfg[k] = +document.getElementById(k).value);
   cfg.sound = document.getElementById('sound').checked;
   try { localStorage.setItem('catMouseCfg', JSON.stringify(cfg)); } catch (e) {}
@@ -385,7 +401,10 @@ document.getElementById('start').addEventListener('click', async () => {
   mice = Array.from({ length: cfg.mice }, newMouse);
   running = true;
   setTimeout(() => { resize(); makeHoles(); }, 300);
-});
+}
+const startBtn = document.getElementById('start');
+startBtn.addEventListener('click', startGame);
+startBtn.addEventListener('touchend', startGame);
 let lastTap = 0;
 cv.addEventListener('pointerdown', () => {
   const t = Date.now();
