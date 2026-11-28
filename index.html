@@ -52,7 +52,7 @@
   <p>手機轉橫放再按開始。投影時把房間燈調暗。<br>點兩下畫面可回到設定。<br>iPhone 請到「設定」→「螢幕顯示與亮度」→「自動鎖定」改成「永不」，免得畫面暗掉。</p>
   <p id="err" hidden></p>
   <p id="ios" hidden>iPhone 要全螢幕：用 Safari 按「分享」→「加入主畫面」，之後從主畫面的圖示打開。</p>
-  <p id="ver">版本 2026-11-28c</p>
+  <p id="ver">版本 2026-11-28d</p>
 </div>
 <script>
 window.onerror = function (msg, src, line, col) {
@@ -61,7 +61,8 @@ window.onerror = function (msg, src, line, col) {
 };
 </script>
 <script>
-{
+(function () {
+'use strict';
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1, holes = [], mice = [], running = false, clock = 0;
@@ -418,7 +419,7 @@ cv.addEventListener('pointerdown', () => {
 window.__cat = { cfg, get mice() { return mice; }, set mice(v) { mice = v; }, newMouse, makeHoles, resize, start() { running = true; } };
 resize();
 requestAnimationFrame(loop);
-}
+})();
 </script>
 </body>
 </html>
