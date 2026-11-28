@@ -27,6 +27,7 @@
   #panel label span b { color: #1fd9a8; font-weight: 600; margin-left: 4px; }
   #panel input[type=range] { width: 150px; }
   #panel input[type=checkbox] { width: 22px; height: 22px; }
+  #panel select { font-size: 16px; padding: 6px 10px; background: #222; color: #fff; border: 1px solid #444; border-radius: 6px; width: 150px; }
   #panel button {
     width: 100%; margin-top: 12px; padding: 12px; font-size: 16px;
     background: #1fd9a8; color: #000; border: 0; border-radius: 8px; font-weight: 600;
@@ -43,16 +44,17 @@
 
 <div id="panel">
   <h1>貓咪抓老鼠投影</h1>
-  <label><span>洞的數量<b id="v-holes"></b></span><input id="holes" type="range" min="3" max="10" value="6"></label>
-  <label><span>老鼠數量<b id="v-mice"></b></span><input id="mice" type="range" min="1" max="4" value="1"></label>
+  <label><span>獵物</span><select id="prey"><option value="mouse">老鼠</option><option value="bug">小蟲</option><option value="dot">光點</option></select></label>
+  <label id="row-holes"><span>洞的數量<b id="v-holes"></b></span><input id="holes" type="range" min="3" max="10" value="6"></label>
+  <label><span>數量<b id="v-mice"></b></span><input id="mice" type="range" min="1" max="4" value="1"></label>
   <label><span>速度<b id="v-speed"></b></span><input id="speed" type="range" min="1" max="5" value="3"></label>
   <label><span>大小<b id="v-size"></b></span><input id="size" type="range" min="1" max="5" value="3"></label>
-  <label><span>吱吱聲</span><input id="sound" type="checkbox"></label>
+  <label><span>音效</span><input id="sound" type="checkbox"></label>
   <button id="start">開始</button>
   <p>手機轉橫放再按開始。投影時把房間燈調暗。<br>點兩下畫面可回到設定。<br>iPhone 請到「設定」→「螢幕顯示與亮度」→「自動鎖定」改成「永不」，免得畫面暗掉。</p>
   <p id="err" hidden></p>
   <p id="ios" hidden>iPhone 要全螢幕：用 Safari 按「分享」→「加入主畫面」，之後從主畫面的圖示打開。</p>
-  <p id="ver">版本 2026-11-28e</p>
+  <p id="ver">版本 2026-11-28f</p>
 </div>
 <script>
 window.onerror = function (msg, src, line, col) {
@@ -66,7 +68,7 @@ window.onerror = function (msg, src, line, col) {
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1, holes = [], mice = [], running = false, clock = 0;
-const cfg = { holes: 6, mice: 1, speed: 3, size: 3, sound: false };
+const cfg = { prey: 'mouse', holes: 6, mice: 1, speed: 3, size: 3, sound: false };
 const KEYS = ['holes', 'mice', 'speed', 'size'];
 const SPEED_TXT = ['', '很慢', '慢', '中', '快', '很快'];
 const SIZE_TXT = ['', '很小', '小', '中', '大', '很大'];
@@ -75,6 +77,11 @@ const SIZE_TXT = ['', '很小', '小', '中', '大', '很大'];
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('catMouseCfg') || '{}')); } catch (e) {}
 KEYS.forEach(k => document.getElementById(k).value = cfg[k]);
 document.getElementById('sound').checked = !!cfg.sound;
+if (['mouse', 'bug', 'dot'].indexOf(cfg.prey) < 0) cfg.prey = 'mouse';
+document.getElementById('prey').value = cfg.prey;
+function showHolesRow() { document.getElementById('row-holes').style.display = document.getElementById('prey').value === 'mouse' ? '' : 'none'; }
+document.getElementById('prey').addEventListener('change', showHolesRow);
+showHolesRow();
 function showVals() {
   document.getElementById('v-holes').textContent = document.getElementById('holes').value;
   document.getElementById('v-mice').textContent = document.getElementById('mice').value;
@@ -109,7 +116,7 @@ function makeHoles() {
     const minGap = R * (tries < 2000 ? 4 : 2.8);
     if (holes.every(h => Math.hypot(h.x - x, h.y - y) > minGap)) holes.push({ x, y, R, glow: 0, ph: rnd(0, 6) });
   }
-  mice.forEach(m => { m.state = 'wait'; m.t = 0; m.wait = rnd(0.3, 1.5); m.hole = null; });
+  if (cfg.prey === 'mouse') mice.forEach(m => { m.state = 'wait'; m.t = 0; m.wait = rnd(0.3, 1.5); m.hole = null; });
 }
 function pickHole(except) {
   const busy = new Set(mice.map(m => m.hole).filter(Boolean));
@@ -151,7 +158,7 @@ function follow(m) {
 // ---------- 吱吱聲 ----------
 let ac;
 function squeak() {
-  if (!cfg.sound) return;
+  if (!cfg.sound || cfg.prey !== 'mouse') return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     const n = 2 + Math.floor(Math.random() * 2);
@@ -362,12 +369,171 @@ function drawMouse(m) {
   ctx.restore();
 }
 
+// ---------- 小蟲 ----------
+function edgePoint(margin) {
+  const side = Math.floor(Math.random() * 4);
+  if (side === 0) return { x: rnd(0, W), y: -margin };
+  if (side === 1) return { x: W + margin, y: rnd(0, H) };
+  if (side === 2) return { x: rnd(0, W), y: H + margin };
+  return { x: -margin, y: rnd(0, H) };
+}
+function newBug() { return { state: 'out', t: 0, wait: rnd(0.2, 1.5), x: -999, y: -999, a: 0, v: 0, legT: 0, route: [], ant: rnd(0, 6) }; }
+function updateBug(m, dt) {
+  m.t += dt;
+  const u = unit(), vmax = u * (2.2 + cfg.speed * 1.6), pad = u * 0.8;
+  m.ant += dt * (m.state === 'pause' ? 14 : 6);
+  if (m.state === 'out') {
+    if (m.t > m.wait) {
+      const p = edgePoint(u); m.x = p.x; m.y = p.y; m.v = 0;
+      m.route = [];
+      const n = 3 + Math.floor(Math.random() * 6);
+      for (let i = 0; i < n; i++) m.route.push({ x: rnd(pad, W - pad), y: rnd(pad, H - pad) });
+      const e = edgePoint(u * 1.5); e.exit = true; m.route.push(e);
+      m.a = Math.atan2(m.route[0].y - m.y, m.route[0].x - m.x);
+      m.state = 'move'; m.t = 0;
+      if (Math.random() < 0.5) rustle();
+    }
+    return;
+  }
+  if (m.state === 'pause') {
+    if (Math.random() < dt * 3) m.a += rnd(-0.6, 0.6);           // 原地轉一下
+    if (Math.random() < dt * 1.5) { m.x += Math.cos(m.a) * u * 0.06; m.y += Math.sin(m.a) * u * 0.06; m.legT += 1.5; }
+    if (m.t > m.dur) { m.state = 'move'; m.t = 0; }
+    return;
+  }
+  const tg = m.route[0];
+  if (!tg) { m.state = 'out'; m.t = 0; m.wait = rnd(0.5, 2); return; }
+  const dx = tg.x - m.x, dy = tg.y - m.y, dist = Math.hypot(dx, dy);
+  const diff = wrap(Math.atan2(dy, dx) - m.a);
+  m.a += Math.max(-14 * dt, Math.min(14 * dt, diff)) + rnd(-1, 1) * dt * 5;   // 走得歪歪扭扭
+  let vt = vmax * (Math.abs(diff) > 1 ? 0.3 : 1);
+  if (!tg.exit) vt = Math.min(vt, Math.sqrt(2 * vmax * 8 * dist) + u * 0.2);
+  m.v += Math.max(-vmax * 20 * dt, Math.min(vmax * 15 * dt, vt - m.v));
+  m.x += Math.cos(m.a) * m.v * dt; m.y += Math.sin(m.a) * m.v * dt;
+  m.legT += dt * (8 + m.v / u * 6);
+  if (dist < Math.max(u * 0.15, m.v * dt * 1.5) || m.t > 6) {
+    m.route.shift(); m.t = 0;
+    if (tg.exit || !m.route.length) { m.state = 'out'; m.wait = rnd(0.5, 3.5 - cfg.speed * 0.4); return; }
+    if (Math.random() < 0.65) { m.state = 'pause'; m.v = 0; m.dur = rnd(0.2, 2.2 - cfg.speed * 0.25); if (Math.random() < 0.3) rustle(); }
+  }
+}
+function drawBug(m) {
+  if (m.state === 'out') return;
+  const k = unit() * 0.6;
+  ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.a);
+  // 腳：三腳一組交替
+  ctx.strokeStyle = '#b98a55'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1, k * 0.035);
+  [-0.12, 0.02, 0.16].forEach((px, i) => [1, -1].forEach(sd => {
+    const ph = ((i + (sd > 0 ? 0 : 1)) % 2 ? 1 : -1) * Math.sin(m.legT) * 0.35;
+    const base = (i - 1) * 0.6 + ph;
+    const kx = px * k + Math.cos(base) * 0.06 * k, ky = sd * 0.16 * k;
+    const ex = px * k + Math.sin(base) * 0.22 * k, ey = sd * 0.36 * k;
+    ctx.beginPath(); ctx.moveTo(px * k, sd * 0.08 * k); ctx.lineTo(kx, ky + sd * 0.08 * k); ctx.lineTo(ex, ey); ctx.stroke();
+  }));
+  // 觸角
+  ctx.strokeStyle = '#d1a16a'; ctx.lineWidth = Math.max(0.8, k * 0.02);
+  [1, -1].forEach(sd => {
+    const w = Math.sin(m.ant + sd) * 0.12;
+    ctx.beginPath(); ctx.moveTo(0.34 * k, sd * 0.04 * k);
+    ctx.quadraticCurveTo(0.55 * k, sd * (0.12 + w) * k, 0.75 * k, sd * (0.26 + w * 1.5) * k); ctx.stroke();
+  });
+  // 身體
+  const g = ctx.createLinearGradient(0, -0.2 * k, 0, 0.2 * k);
+  g.addColorStop(0, '#c98a45'); g.addColorStop(0.5, '#f0bb72'); g.addColorStop(1, '#c98a45');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(-0.1 * k, 0, 0.3 * k, 0.19 * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b5783a';
+  ctx.beginPath(); ctx.ellipse(0.19 * k, 0, 0.1 * k, 0.13 * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8f5a2a';
+  ctx.beginPath(); ctx.arc(0.3 * k, 0, 0.065 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,70,30,0.6)'; ctx.lineWidth = Math.max(0.8, k * 0.015);
+  ctx.beginPath(); ctx.moveTo(0.08 * k, 0); ctx.lineTo(-0.38 * k, 0); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,240,210,0.35)';
+  ctx.beginPath(); ctx.ellipse(-0.05 * k, -0.07 * k, 0.15 * k, 0.04 * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// ---------- 光點 ----------
+function newDot() {
+  return { state: 'out', t: 0, wait: rnd(0.2, 1.2), x: -999, y: -999, sx: 0, sy: 0, tx: 0, ty: 0, dur: 1, ease: 1 };
+}
+function dotNext(m) {
+  const u = unit(), pad = u * 0.5, f = 0.6 + cfg.speed * 0.2, r = Math.random();
+  m.sx = m.x; m.sy = m.y; m.t = 0;
+  const clampX = x => Math.max(pad, Math.min(W - pad, x)), clampY = y => Math.max(pad, Math.min(H - pad, y));
+  const away = (d) => { const a = rnd(-Math.PI, Math.PI); m.tx = clampX(m.x + Math.cos(a) * d); m.ty = clampY(m.y + Math.sin(a) * d); };
+  if (r < 0.5) { away(rnd(0.6, 3) * u); m.dur = rnd(0.12, 0.35) / f; m.ease = 1; m.state = 'go'; }
+  else if (r < 0.7) { away(rnd(0.2, 0.9) * u); m.dur = rnd(0.8, 2.2) / f; m.ease = 0; m.state = 'go'; }
+  else if (r < 0.88) { m.tx = rnd(pad, W - pad); m.ty = rnd(pad, H - pad); m.dur = rnd(0.3, 0.7) / f; m.ease = 1; m.state = 'go'; }
+  else { const e = edgePoint(u); m.tx = e.x; m.ty = e.y; m.dur = rnd(0.25, 0.5) / f; m.ease = 1; m.state = 'leave'; }
+}
+function updateDot(m, dt) {
+  m.t += dt;
+  if (m.state === 'out') {
+    if (m.t > m.wait) {
+      const e = edgePoint(unit()); m.x = e.x; m.y = e.y;
+      m.sx = m.x; m.sy = m.y; m.tx = rnd(W * 0.2, W * 0.8); m.ty = rnd(H * 0.2, H * 0.8);
+      m.dur = rnd(0.3, 0.6); m.ease = 1; m.state = 'go'; m.t = 0;
+    }
+    return;
+  }
+  if (m.state === 'hold') {
+    if (m.t > m.dur) dotNext(m);
+    return;
+  }
+  const k = Math.min(1, m.t / m.dur);
+  const e = m.ease ? 1 - Math.pow(1 - k, 3) : k;
+  m.x = m.sx + (m.tx - m.sx) * e; m.y = m.sy + (m.ty - m.sy) * e;
+  if (k >= 1) {
+    m.t = 0;
+    if (m.state === 'leave') { m.state = 'out'; m.wait = rnd(0.5, 2.5); }
+    else { m.state = 'hold'; m.dur = rnd(0.15, 1.6 - cfg.speed * 0.18); }
+  }
+}
+function drawDot(m) {
+  if (m.state === 'out') return;
+  const u = unit();
+  let x = m.x, y = m.y;
+  if (m.state === 'hold') { x += Math.sin(clock * 37) * u * 0.02; y += Math.cos(clock * 29) * u * 0.02; }   // 停著時微微抖
+  const R = u * 0.32;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+  g.addColorStop(0, 'rgba(255,235,235,1)');
+  g.addColorStop(0.18, 'rgba(255,60,50,1)');
+  g.addColorStop(0.45, 'rgba(255,30,30,0.35)');
+  g.addColorStop(1, 'rgba(255,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+}
+
+// ---------- 小蟲的窸窣聲 ----------
+let noiseBuf = null;
+function rustle() {
+  if (!cfg.sound || cfg.prey !== 'bug') return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (!noiseBuf) {
+      noiseBuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.4), ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.3 ? 1 : 0.3);
+    }
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t0 = ac.currentTime;
+    src.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = rnd(3000, 6000); f.Q.value = 0.8;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + rnd(0.15, 0.35));
+    src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t0); src.stop(t0 + 0.4);
+  } catch (e) {}
+}
+
 // ---------- 主迴圈 ----------
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  if (running) {
+  if (running && cfg.prey !== 'mouse') {
+    const upd = cfg.prey === 'bug' ? updateBug : updateDot, drw = cfg.prey === 'bug' ? drawBug : drawDot;
+    mice.forEach(m => upd(m, dt));
+    mice.forEach(drw);
+  } else if (running) {
     holes.forEach(h => {
       const on = mice.some(m => (m.state === 'up' || m.state === 'peek' || m.state === 'down') && (m.state === 'down' ? m.into : m.hole) === h);
       h.glow += ((on ? 1 : 0) - h.glow) * Math.min(1, dt * 6);
@@ -394,13 +560,14 @@ async function startGame(ev) {
   setTimeout(() => { starting = false; }, 600);
   KEYS.forEach(k => cfg[k] = +document.getElementById(k).value);
   cfg.sound = document.getElementById('sound').checked;
+  cfg.prey = document.getElementById('prey').value;
   try { localStorage.setItem('catMouseCfg', JSON.stringify(cfg)); } catch (e) {}
-  if (cfg.sound) squeak();
+  if (cfg.sound) { if (cfg.prey === 'bug') rustle(); else squeak(); }
   panel.style.display = 'none';
   const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
   if (fs) { try { await fs.call(el); } catch (e) {} }
   keepAwake();
-  mice = Array.from({ length: cfg.mice }, newMouse);
+  mice = Array.from({ length: cfg.mice }, cfg.prey === 'bug' ? newBug : cfg.prey === 'dot' ? newDot : newMouse);
   resize(); makeHoles();
   running = true;
   setTimeout(() => { resize(); }, 400);
