@@ -45,7 +45,7 @@
   <label><span>大小<b id="v-size"></b></span><input id="size" type="range" min="1" max="5" value="3"></label>
   <label><span>吱吱聲</span><input id="sound" type="checkbox"></label>
   <button id="start">開始</button>
-  <p>手機轉橫放再按開始。投影時把房間燈調暗。<br>點兩下畫面可回到設定。</p>
+  <p>手機轉橫放再按開始。投影時把房間燈調暗。<br>點兩下畫面可回到設定。<br>iPhone 請到「設定」→「螢幕顯示與亮度」→「自動鎖定」改成「永不」，免得畫面暗掉。</p>
   <p id="ios" hidden>iPhone 要全螢幕：用 Safari 按「分享」→「加入主畫面」，之後從主畫面的圖示打開。</p>
 </div>
 
@@ -79,6 +79,7 @@ function resize() {
   W = window.innerWidth; H = window.innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  holeSprites = null;
   if (running) makeHoles();
 }
 window.addEventListener('resize', () => setTimeout(resize, 200));
@@ -230,23 +231,31 @@ function update(m, dt) {
   follow(m);
 }
 
-// ---------- 畫洞 ----------
-function drawHole(h) {
-  const pulse = 0.75 + 0.25 * Math.sin(clock * 2 + h.ph), g = h.glow, R = h.R;
-  ctx.save();
-  const inner = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, R);
+// ---------- 畫洞（先畫成小圖，每格直接貼上，舊手機才跑得順） ----------
+let holeSprites = null;
+function makeHoleSprite(R, g) {
+  const pad = R * 0.9, size = Math.ceil((R + pad) * 2 * DPR);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  const cx = R + pad;
+  const inner = x.createRadialGradient(cx, cx, 0, cx, cx, R);
   inner.addColorStop(0, 'rgba(0,0,0,1)');
   inner.addColorStop(0.75, 'rgba(10,70,52,0.35)');
   inner.addColorStop(1, 'rgba(30,220,170,0.15)');
-  ctx.fillStyle = inner;
-  ctx.beginPath(); ctx.arc(h.x, h.y, R, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowColor = '#1fffc0'; ctx.shadowBlur = R * (0.3 + 0.35 * g);
-  ctx.strokeStyle = `rgba(40,255,195,${0.6 * pulse + 0.4 * g})`;
-  ctx.lineWidth = R * 0.1; ctx.stroke();
-  ctx.shadowBlur = R * 0.12;
-  ctx.strokeStyle = `rgba(215,255,242,${0.45 * pulse + 0.45 * g})`;
-  ctx.lineWidth = R * 0.03; ctx.stroke();
-  ctx.restore();
+  x.fillStyle = inner; x.beginPath(); x.arc(cx, cx, R, 0, Math.PI * 2); x.fill();
+  x.shadowColor = '#1fffc0'; x.shadowBlur = R * (0.3 + 0.35 * g) * DPR;
+  x.strokeStyle = `rgba(40,255,195,${0.6 + 0.4 * g})`; x.lineWidth = R * 0.1; x.stroke();
+  x.shadowBlur = R * 0.12 * DPR;
+  x.strokeStyle = `rgba(215,255,242,${0.45 + 0.45 * g})`; x.lineWidth = R * 0.03; x.stroke();
+  return { c, half: R + pad };
+}
+function drawHole(h) {
+  if (!holeSprites || holeSprites.R !== h.R) holeSprites = { R: h.R, dim: makeHoleSprite(h.R, 0), lit: makeHoleSprite(h.R, 1) };
+  const pulse = 0.78 + 0.22 * Math.sin(clock * 2 + h.ph), sp = holeSprites, d = sp.dim.half * 2;
+  ctx.globalAlpha = pulse * (1 - h.glow);
+  ctx.drawImage(sp.dim.c, h.x - sp.dim.half, h.y - sp.dim.half, d, d);
+  if (h.glow > 0.01) { ctx.globalAlpha = h.glow; ctx.drawImage(sp.lit.c, h.x - sp.lit.half, h.y - sp.lit.half, d, d); }
+  ctx.globalAlpha = 1;
 }
 
 // ---------- 畫老鼠（俯視） ----------
